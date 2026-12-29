@@ -92,6 +92,8 @@ svg.ic{width:1.35em;height:1.35em;flex:none;display:block}
 .liga[aria-checked=true] i{background:var(--petroleo)}
 .liga[aria-checked=true] i::after{left:26px}
 
+.bolha small{font-weight:400;font-size:15px;opacity:.85}
+
 /* falar em vez de escrever */
 .cx{position:relative}
 .cx input.ent{padding-right:58px}

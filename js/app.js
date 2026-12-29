@@ -184,12 +184,24 @@ const voz = {
     document.querySelectorAll(".bvoz").forEach(b => { b.hidden = !this.pode(); });
   },
   pode() { return !!this.tts || (!window.claude && "speechSynthesis" in window); },
+  /* vozes em português que o aparelho oferece; a escolha vale para todas as viagens */
+  vozes() {
+    if (this.tts || !this.pode()) return [];
+    const vistos = new Set();
+    return speechSynthesis.getVoices().filter(v => /^pt[-_]br/i.test(v.lang)).map(v => {
+      const n = v.name.replace(/\s*\(.*$/, "").replace(/^(Microsoft|Google)\s+/i, "").replace(/\s+(Online|-).*$/i, "").trim();
+      const tipo = /^(eddy|reed|rocko|grandpa|felipe|daniel|ant[oô]nio|donato|f[aá]bio|humberto|j[uú]lio|nicolau|val[eé]rio)/i.test(n) ? "homem" : /^(luciana|fernanda|flo|sandy|shelley|grandma|maria|helo[ií]sa|francisca|thalita|portugu[eê]s do brasil)/i.test(n) ? "mulher" : "";
+      return { v, tipo, nome: { Grandpa: "Vovô", Grandma: "Vovó" }[n] || n };
+    }).filter(x => !vistos.has(x.v.voiceURI) && vistos.add(x.v.voiceURI)).sort((a, b) => (b.tipo === "homem") - (a.tipo === "homem"));
+  },
+  escolhida() { try { return localStorage.getItem("mapa-voz"); } catch { return this.uri; } },
+  escolhe(uri) { this.uri = uri; try { localStorage.setItem("mapa-voz", uri); } catch {} },
   marca(v) { this.falando = v; document.querySelectorAll(".bvoz").forEach(b => b.classList.toggle("falando", v)); },
   fala(t) {
     if (!t) return;
     if (ouvido.ativo) { const v = this.vez; ouvido.para().then(() => { if (v === this.vez) this.fala(t); }); return; }
     if (this.tts) this.tts.speak(t.slice(0, 1900), { language: "pt-BR", rate: .92 }).catch(e => { this.marca(false); if (e?.code === "not_granted") { this.tts = null; document.querySelectorAll(".bvoz").forEach(b => { b.hidden = true; }); } });
-    else if (this.pode()) { const u = new SpeechSynthesisUtterance(t); u.lang = "pt-BR"; u.rate = .92; u.onend = () => this.marca(false); speechSynthesis.cancel(); speechSynthesis.speak(u); this.marca(true); }
+    else if (this.pode()) { const u = new SpeechSynthesisUtterance(t); u.lang = "pt-BR"; u.rate = .92; u.voice = this.vozes().find(x => x.v.voiceURI === this.escolhida())?.v || null; u.onend = () => this.marca(false); speechSynthesis.cancel(); speechSynthesis.speak(u); this.marca(true); }
   },
   cala() { this.vez++; if (!this.falando) return; try { this.tts ? this.tts.stop() : speechSynthesis.cancel(); } catch {} this.marca(false); }
 };
@@ -383,6 +395,15 @@ function telaPreparar(volta) {
     S = { id, ini: n.ini.trim(), idade: n.idade, caras: n.idade < 8 ? 2 : 3, cuid: Object.keys(CUIDADORES).filter(k => n.cuid.includes(k)), paradas: ordem, voz: n.voz, criado: Date.now(), atualizado: Date.now(), segs: 0, a: {}, feitos: [], pausas: [], notas: {}, fim: false };
     grava(); telaParada("chegada");
   } }, "Entregar para a criança", h("span", { ic: IC.vai }));
+  const quem = h("div", { style: "margin-top:16px" });
+  const pintaV = () => {
+    const l = voz.vozes(), atual = voz.escolhida() || l.find(x => x.v.default)?.v.voiceURI;
+    quem.hidden = l.length < 2;
+    quem.replaceChildren(h("div", { class: "campo" }, h("span", {}, "Quem lê as perguntas")), h("p", { class: "dica" }, "Toque para ouvir. O app usa a última que você tocar."),
+      h("div", { class: "bolhas menores" }, l.map(x => h("button", { class: "bolha", "aria-pressed": String(x.v.voiceURI === atual), onclick: () => { voz.escolhe(x.v.voiceURI); pintaV(); voz.fala("Oi! Eu sou o Lino. Vamos viajar pelo seu mundo?"); } }, x.nome, x.tipo && h("small", {}, x.tipo)))));
+  };
+  pintaV();
+  if ("speechSynthesis" in window) speechSynthesis.onvoiceschanged = () => { if (quem.isConnected) pintaV(); };
   pintaP();
   mostra(h("div", { class: "pag entra" },
     h("div", { class: "topo" }, h("button", { class: "ib", "aria-label": "Voltar ao início", ic: IC.volta, onclick: telaInicio }), h("h1", {}, "Preparar a viagem")),
@@ -394,7 +415,7 @@ function telaPreparar(volta) {
     h("section", { class: "bloco" }, h("h2", {}, "Roteiro"), h("p", { class: "dica" }, "Escolha um roteiro pronto e ligue ou desligue as paradas que quiser."), rotas, chips),
     h("section", { class: "bloco" }, h("h2", {}, "Quem cuida desta criança"), h("p", { class: "dica" }, "Só quem estiver marcado aparece nas perguntas da família."), cuid),
     h("section", { class: "bloco" }, h("h2", {}, "Voz"), h("p", { class: "dica" }, "A criança pode responder falando. Teste aqui antes de entregar o aparelho: na primeira vez pode aparecer um pedido de permissão."),
-      campoTexto("Teste do microfone", "", () => {}), h("div", { id: "bvoz", style: "margin-top:18px" }, chave)),
+      campoTexto("Teste do microfone", "", () => {}), h("div", { id: "bvoz", style: "margin-top:18px" }, chave, quem)),
     ir), { foco: "h1" });
   if (!voz.pode()) { n.voz = true; $app.querySelector("#bvoz").hidden = true; }
   ouvido.lugar = { n };
@@ -958,5 +979,6 @@ try {
 } catch {}
 guarda.inicia();
 voz.inicia();
+voz.vozes();
 ouvido.inicia();
 }
